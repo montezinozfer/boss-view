@@ -3,7 +3,7 @@
 Software de presentación en vivo para iglesias y eventos: letras, fondos de video, Biblia y pantalla de escenario.
 Open source, nativo de macOS, ligero y rápido.
 
-> **Estado:** en fase inicial (M0 Bootstrap). Todavía no hay una app utilizable.
+> **Estado:** esqueleto listo (M0). Todavía no hay una app utilizable.
 
 ## Requisitos
 
@@ -13,7 +13,7 @@ Open source, nativo de macOS, ligero y rápido.
 
 ## Compilar
 
-Disponible al completar M0:
+Abre una ventana vacía por ahora:
 
 ```bash
 make run

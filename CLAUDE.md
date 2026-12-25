@@ -6,8 +6,8 @@ Open source, nativo de macOS, ultraligero y rápido. Alternativa libre a ProPres
 
 ## Estado
 
-Fase actual: **M0 Bootstrap** (ver `docs/ROADMAP.md`). Aún no hay código.
-Spec activo: `.ai/specs/00-bootstrap.md`. Siguiente: `.ai/specs/01-spike-salida.md`.
+Fase actual: **M1 Spike de salida** (ver `docs/ROADMAP.md`). M0 completo: esqueleto con CI en verde.
+Spec activo: `.ai/specs/01-spike-salida.md` (pendiente de aprobar).
 
 ## Stack (decidido, no cambiar sin aprobación)
 
