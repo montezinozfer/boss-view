@@ -30,7 +30,9 @@ public final class OutputCompositor {
     /// Slide changes are synchronous; a new background loads asynchronously.
     public func apply(_ state: OutputState) {
         if state.slide != applied.slide {
-            text.show(state.slide, duration: transitionDuration)
+            Signposts.measure("slide") {
+                text.show(state.slide, duration: transitionDuration)
+            }
         }
         if state.background != applied.background {
             let duration = transitionDuration
