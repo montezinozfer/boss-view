@@ -29,6 +29,16 @@ import Testing
         #expect(texts("a\n   \t \nb") == ["a", "b"])
     }
 
+    @Test func hyphenLinesSeparateSlides() {
+        #expect(texts("a\nb\n-\nc") == ["a\nb", "c"])
+        #expect(texts("a\n  ---  \nb") == ["a", "b"])
+        #expect(texts("-\na\n-\n\n-\nb\n-") == ["a", "b"])
+    }
+
+    @Test func hyphensInsideALineAreKept() {
+        #expect(texts("a - b\n-c") == ["a - b\n-c"])
+    }
+
     @Test func trimsWhitespaceAroundLinesAndBlocks() {
         #expect(texts("\n\n  a  \n\tb\t\n\n") == ["a\nb"])
     }

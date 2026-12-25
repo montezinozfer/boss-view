@@ -2,7 +2,7 @@ import Foundation
 
 /// Turns pasted lyrics into slides.
 public enum LyricsParser {
-    /// Splits `text` into slides at blank lines.
+    /// Splits `text` into slides at blank lines or at lines made only of hyphens.
     ///
     /// Lines made only of whitespace count as blank. Trailing whitespace is
     /// removed from every line, leading whitespace from each block, and empty
@@ -17,7 +17,7 @@ public enum LyricsParser {
 
         for rawLine in normalized.split(separator: "\n", omittingEmptySubsequences: false) {
             let line = trimmingTrailingWhitespace(rawLine)
-            if line.allSatisfy(\.isWhitespace) {
+            if isSeparator(line) {
                 if !current.isEmpty {
                     blocks.append(current)
                     current = []
@@ -32,6 +32,12 @@ public enum LyricsParser {
         }
 
         return blocks.map { Slide(text: $0.joined(separator: "\n"), style: style) }
+    }
+
+    /// A blank line, or a line of hyphens such as `-` or `---`.
+    private static func isSeparator(_ line: Substring) -> Bool {
+        let content = line.drop(while: \.isWhitespace)
+        return content.isEmpty || content.allSatisfy { $0 == "-" }
     }
 
     private static func trimmingTrailingWhitespace(_ line: Substring) -> Substring {

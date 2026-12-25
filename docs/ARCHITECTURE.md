@@ -102,13 +102,13 @@ De atrás hacia delante. Cada una se limpia por separado.
 
 | # | Capa | Contenido | Limpiar |
 |---|---|---|---|
-| 0 | Fondo | Video en loop o imagen | F2 |
-| 1 | Slide | Texto de la presentación | F1 |
+| 0 | Fondo | Video en loop o imagen | ⌘2 |
+| 1 | Slide | Texto de la presentación | ⌘1 |
 | 2 | Props | Logos y elementos persistentes (posterior a v1) | — |
-| 3 | Mensajes | Avisos, temporizadores en pantalla | F3 |
+| 3 | Mensajes | Avisos, temporizadores en pantalla | ⌘3 |
 | 4 | Máscara | Recorte para pantallas no rectangulares (posterior a v1) | — |
 
-"Limpiar todo" (Esc o F5) deja negro. Los atajos son provisionales.
+"Limpiar todo" (Esc) deja negro. Sin teclas F: muchos MacBook no las tienen físicas. Los atajos son provisionales.
 
 ## Flujo de un disparo de slide
 

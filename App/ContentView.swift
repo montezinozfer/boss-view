@@ -50,6 +50,10 @@ struct ContentView: View {
                     .font(.body)
                     .frame(minHeight: 160)
                     .border(.separator)
+                Text("Separa los slides con una línea en blanco o una línea con un guion (-).")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 Button("Cargar letra") {
                     model.loadLyrics()
                     slidesFocused = true
@@ -93,11 +97,11 @@ struct ContentView: View {
         VStack(spacing: 0) {
             HStack {
                 Button("Limpiar slide") { model.clear(.slide) }
-                    .keyboardShortcut(KeyEquivalent("\u{F704}"), modifiers: [])
-                    .help("F1")
+                    .keyboardShortcut("1", modifiers: .command)
+                    .help("⌘1")
                 Button("Limpiar fondo") { model.clear(.background) }
-                    .keyboardShortcut(KeyEquivalent("\u{F705}"), modifiers: [])
-                    .help("F2")
+                    .keyboardShortcut("2", modifiers: .command)
+                    .help("⌘2")
                 Button("Limpiar todo") { model.clearAll() }
                     .keyboardShortcut(.escape, modifiers: [])
                     .help("Esc")
