@@ -4,7 +4,9 @@ PROJECT := BossView.xcodeproj
 # (Desktop, Documents) add Finder metadata to the .app and code signing fails
 # with "resource fork, Finder information, or similar detritus not allowed".
 DERIVED ?= $(HOME)/Library/Caches/BossView/build
-APP := $(DERIVED)/Build/Products/Debug/BossView.app
+# Debug for development, Release for measuring: make run CONFIG=Release
+CONFIG ?= Debug
+APP := $(DERIVED)/Build/Products/$(CONFIG)/BossView.app
 
 .PHONY: gen build run test test-core test-render clean
 
@@ -14,7 +16,7 @@ gen:
 
 ## Build the app (macOS only)
 build: gen
-	xcodebuild -project $(PROJECT) -scheme $(SCHEME) -configuration Debug \
+	xcodebuild -project $(PROJECT) -scheme $(SCHEME) -configuration $(CONFIG) \
 		-destination 'platform=macOS' -derivedDataPath $(DERIVED) build
 
 ## Build and open the app (macOS only)
