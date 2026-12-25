@@ -66,7 +66,7 @@ public struct TextStyle: Codable, Sendable, Equatable {
     public var alignment: TextAlignment
 
     public init(
-        fontName: String = "Helvetica Neue Bold",
+        fontName: String = "HelveticaNeue-Bold",
         relativeSize: Double = 0.08,
         color: RGBAColor = .white,
         outline: TextOutline? = TextOutline(),
