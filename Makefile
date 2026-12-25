@@ -1,6 +1,9 @@
 SCHEME := BossView
 PROJECT := BossView.xcodeproj
-DERIVED := build
+# Build output lives outside the project on purpose: folders synced by iCloud
+# (Desktop, Documents) add Finder metadata to the .app and code signing fails
+# with "resource fork, Finder information, or similar detritus not allowed".
+DERIVED ?= $(HOME)/Library/Caches/BossView/build
 APP := $(DERIVED)/Build/Products/Debug/BossView.app
 
 .PHONY: gen build run test test-core test-render clean
@@ -30,4 +33,4 @@ test-render:
 	swift test --package-path Packages/BossViewRender
 
 clean:
-	rm -rf $(DERIVED) $(PROJECT) Packages/*/.build
+	rm -rf $(DERIVED) build $(PROJECT) Packages/*/.build

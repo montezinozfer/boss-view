@@ -3,7 +3,7 @@ import os
 /// Timing for live operations. Intervals show up in Instruments under
 /// "Points of Interest" for the app's subsystem.
 public enum Signposts {
-    nonisolated(unsafe) private static let signposter = OSSignposter(
+    private static let signposter = OSSignposter(
         subsystem: "app.bossview.BossView",
         category: .pointsOfInterest
     )
