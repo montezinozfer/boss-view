@@ -1,0 +1,49 @@
+name: BossView
+
+options:
+  bundleIdPrefix: app.bossview
+  deploymentTarget:
+    macOS: "14.0"
+  createIntermediateGroups: true
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "0.0.1"
+    CURRENT_PROJECT_VERSION: "1"
+
+packages:
+  BossViewCore:
+    path: Packages/BossViewCore
+  BossViewRender:
+    path: Packages/BossViewRender
+
+targets:
+  BossView:
+    type: application
+    platform: macOS
+    sources:
+      - App
+    dependencies:
+      - package: BossViewCore
+      - package: BossViewRender
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.bossview.BossView
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
+        INFOPLIST_KEY_NSHumanReadableCopyright: "Copyright © 2026 BossView contributors. MIT License."
+        ENABLE_HARDENED_RUNTIME: YES
+        ENABLE_APP_SANDBOX: NO
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+
+schemes:
+  BossView:
+    build:
+      targets:
+        BossView: all
+    run:
+      config: Debug
+    archive:
+      config: Release
