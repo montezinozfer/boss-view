@@ -154,4 +154,29 @@ import Testing
         #expect(live.state == .empty)
         #expect(live.currentIndex == 1)
     }
+
+    @Test func loadingAPresentationAppliesItsTheme() {
+        let large = TextStyle(relativeSize: 0.12)
+        let own = TextStyle(alignment: .leading)
+        var live = LiveController()
+        live.load(Presentation(
+            title: "t",
+            theme: Theme(style: large),
+            slides: [Slide(text: "a"), Slide(text: "b", style: own)]
+        ))
+        live.go(0)
+        #expect(live.state.slide?.style == large)
+        live.go(1)
+        #expect(live.state.slide?.style == own)
+    }
+
+    @Test func loadingAPresentationLeavesTheOutputUntouched() {
+        var live = LiveController()
+        live.load([Slide(text: "on air")])
+        live.go(0)
+        let before = live.state
+        live.load(Presentation(title: "t", lyrics: "x"))
+        #expect(live.state == before)
+        #expect(live.slides.map(\.text) == ["x"])
+    }
 }

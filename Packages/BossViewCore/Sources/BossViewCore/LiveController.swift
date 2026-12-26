@@ -23,6 +23,13 @@ public struct LiveController: Sendable, Equatable {
         currentIndex = nil
     }
 
+    /// Replaces the loaded slides with those of `presentation`, with its theme
+    /// applied, so every slide that goes on air carries a style.
+    /// The output is left untouched.
+    public mutating func load(_ presentation: Presentation) {
+        load(presentation.resolvedSlides)
+    }
+
     /// Sends the slide at `index` to the output.
     /// - Returns: `false` if `index` is out of range; the output is unchanged.
     @discardableResult
