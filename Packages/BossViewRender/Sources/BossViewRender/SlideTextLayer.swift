@@ -257,17 +257,20 @@ final class SlideTextLayer {
     }
 
     private func render() {
-        let rendered = slide.flatMap { rendered(for: $0) }
+        var current: RenderedSlide?
+        if let slide {
+            current = rendered(for: slide)
+        }
         // Disables the implicit animation only; an explicit fade added in show() still runs.
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        imageLayer.contents = rendered?.image
-        if let rendered {
+        imageLayer.contents = current?.image
+        if let current {
             imageLayer.frame = CGRect(
-                x: rendered.frame.minX / scale,
-                y: rendered.frame.minY / scale,
-                width: rendered.frame.width / scale,
-                height: rendered.frame.height / scale
+                x: current.frame.minX / scale,
+                y: current.frame.minY / scale,
+                width: current.frame.width / scale,
+                height: current.frame.height / scale
             )
         }
         CATransaction.commit()
@@ -279,9 +282,9 @@ final class SlideTextLayer {
         }
         let size = layer.bounds.size
         guard size.width > 0, size.height > 0 else { return nil }
-        let rendered = SlideTextRenderer.render(slide, size: size, scale: scale)
-        store(rendered, for: slide)
-        return rendered
+        let fresh = SlideTextRenderer.render(slide, size: size, scale: scale)
+        store(fresh, for: slide)
+        return fresh
     }
 
     /// Keeps a bitmap unless it would pass the memory limit. Returns whether it was kept.
@@ -301,19 +304,19 @@ final class SlideTextLayer {
     private func prerender() {
         prerenderTask?.cancel()
         let size = layer.bounds.size
-        let scale = scale
+        let scale = self.scale
         let pending = prepared.filter { cache[$0.id]?.slide != $0 }
         guard size.width > 0, size.height > 0, !pending.isEmpty else { return }
 
         prerenderTask = Task { [weak self] in
             for slide in pending {
-                let rendered = await Task.detached(priority: .userInitiated) {
+                let drawn = await Task.detached(priority: .userInitiated) {
                     SlideTextRenderer.render(slide, size: size, scale: scale)
                 }.value
                 // Cancelled means the size or the slide list changed meanwhile.
                 guard !Task.isCancelled, let self else { return }
                 if self.cache[slide.id]?.slide == slide { continue }
-                guard self.store(rendered, for: slide) else { return }
+                guard self.store(drawn, for: slide) else { return }
             }
         }
     }
