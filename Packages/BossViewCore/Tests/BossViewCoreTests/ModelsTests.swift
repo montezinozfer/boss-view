@@ -38,4 +38,38 @@ import Testing
         #expect(!OutputState(slide: Slide(text: "x")).isEmpty)
         #expect(OutputLayer.allCases == [.background, .slide])
     }
+
+    @Test func slideHasNoStyleOfItsOwnByDefault() {
+        let slide = Slide(text: "a")
+        #expect(slide.style == nil)
+        #expect(slide.group == nil)
+        #expect(slide.notes.isEmpty)
+    }
+
+    @Test func slideWithEveryFieldRoundTrips() throws {
+        let slide = Slide(
+            text: "a",
+            group: "Coro",
+            notes: "Repetir dos veces",
+            style: TextStyle(alignment: .leading)
+        )
+        let data = try JSONEncoder().encode(slide)
+        #expect(try JSONDecoder().decode(Slide.self, from: data) == slide)
+    }
+
+    @Test func slideOmitsEmptyOptionalFields() throws {
+        let data = try JSONEncoder().encode(Slide(text: "a"))
+        let json = String(decoding: data, as: UTF8.self)
+        #expect(!json.contains("group"))
+        #expect(!json.contains("notes"))
+        #expect(!json.contains("style"))
+    }
+
+    @Test func slideWithoutNewFieldsStillDecodes() throws {
+        let json = #"{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","text":"a"}"#
+        let slide = try JSONDecoder().decode(Slide.self, from: Data(json.utf8))
+        #expect(slide.text == "a")
+        #expect(slide.notes.isEmpty)
+        #expect(slide.style == nil)
+    }
 }

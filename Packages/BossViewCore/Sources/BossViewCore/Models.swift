@@ -88,12 +88,49 @@ public struct TextStyle: Codable, Sendable, Equatable {
 public struct Slide: Codable, Sendable, Equatable, Identifiable {
     public var id: UUID
     public var text: String
-    public var style: TextStyle
+    /// Section of the song this slide belongs to ("Verse 1", "Chorus"), if any.
+    public var group: String?
+    /// Operator notes. Never shown to the audience.
+    public var notes: String
+    /// Look of this slide only. `nil` means "use the presentation's theme".
+    public var style: TextStyle?
 
-    public init(id: UUID = UUID(), text: String, style: TextStyle = .default) {
+    public init(
+        id: UUID = UUID(),
+        text: String,
+        group: String? = nil,
+        notes: String = "",
+        style: TextStyle? = nil
+    ) {
         self.id = id
         self.text = text
+        self.group = group
+        self.notes = notes
         self.style = style
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, text, group, notes, style
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        text = try container.decode(String.self, forKey: .text)
+        group = try container.decodeIfPresent(String.self, forKey: .group)
+        notes = try container.decodeIfPresent(String.self, forKey: .notes) ?? ""
+        style = try container.decodeIfPresent(TextStyle.self, forKey: .style)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(text, forKey: .text)
+        try container.encodeIfPresent(group, forKey: .group)
+        if !notes.isEmpty {
+            try container.encode(notes, forKey: .notes)
+        }
+        try container.encodeIfPresent(style, forKey: .style)
     }
 }
 

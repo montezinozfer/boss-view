@@ -67,7 +67,7 @@ public enum SlideTextRenderer {
         let inkBounds: CGRect
 
         init?(slide: Slide, canvas: CGSize) {
-            let style = slide.style
+            let style = slide.style ?? .default
             let fontSize = CGFloat(style.relativeSize) * canvas.height
             guard fontSize > 0 else { return nil }
 
