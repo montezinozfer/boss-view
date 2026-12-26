@@ -93,6 +93,14 @@ Flag de depuración que muestra en la ventana de control el último tiempo de di
 **Files:** `Packages/BossViewRender/Sources/BossViewRender/Signposts.swift`, `Packages/BossViewRender/Sources/BossViewRender/OutputCompositor.swift`, `App/ContentView.swift`
 **Verify:** [Mac] Los intervalos aparecen en Instruments.
 
+### T9b: Predibujado de slides
+**What:** Añadida tras medir en Mac: dibujar el texto al disparar tarda 27–28 ms a 2560×1080 (objetivo < 16 ms).
+Los slides se dibujan en segundo plano al cargar la letra y al cambiar el tamaño de la salida, y se guardan
+recortados a la zona del texto, con un tope de memoria. Disparar solo cambia una imagen ya hecha por otra.
+Si un slide aún no está listo, se dibuja en el momento como antes.
+**Files:** `Packages/BossViewRender/Sources/BossViewRender/SlideTextLayer.swift`, `Packages/BossViewRender/Sources/BossViewRender/OutputCompositor.swift`, `App/SpikeModel.swift`
+**Verify:** [Mac] A pantalla completa, el tiempo de disparo mostrado baja de 16 ms; el texto se ve igual que antes.
+
 ### T10: Medición y decisión
 **What:** Medir en build Release cada presupuesto de `CLAUDE.md` con Instruments y Monitor de Actividad.
 Registrar el Mac, la versión de macOS, los archivos de prueba y los resultados. Concluir: seguir, o qué cambiar.
