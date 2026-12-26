@@ -4,7 +4,8 @@ import BossViewRender
 import Observation
 import UniformTypeIdentifiers
 
-/// Glue for the M1 spike: owns the live controller and pushes its state to the output.
+/// Glue for the spike: owns the live controller, pushes its state to the output
+/// and keeps the lyrics in the library on disk.
 /// Throwaway code; the real app model arrives in M3.
 @MainActor
 @Observable
@@ -22,14 +23,67 @@ final class SpikeModel {
 
     @ObservationIgnored private let compositor: OutputCompositor
     @ObservationIgnored private let output: OutputWindowController
+    @ObservationIgnored private let store: LibraryStore
+    @ObservationIgnored private var autosaver: Autosaver<Presentation>?
+    /// The presentation the lyrics are saved as.
+    @ObservationIgnored private var presentation: Presentation?
 
     init() {
         let compositor = OutputCompositor()
         self.compositor = compositor
         self.output = OutputWindowController(compositor: compositor)
+
+        let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Documents")
+        let store = LibraryStore(
+            root: documents.appendingPathComponent("BossView", isDirectory: true),
+            untitledName: String(localized: "Sin título")
+        )
+        self.store = store
+
         compositor.onError = { [weak self] error in
             self?.errorMessage = error.localizedDescription
         }
+        autosaver = Autosaver<Presentation>(
+            onFailure: { [weak self] _, error in
+                Task { @MainActor in
+                    self?.errorMessage = error.localizedDescription
+                }
+            },
+            save: { presentation in
+                _ = try await store.save(presentation)
+            }
+        )
+    }
+
+    // MARK: Library
+
+    /// Loads the presentation saved last, if any. Reading happens off the main thread.
+    func restore() async {
+        let contents: LibraryStore.Contents
+        do {
+            contents = try await store.load()
+        } catch {
+            errorMessage = error.localizedDescription
+            return
+        }
+        if !contents.unreadable.isEmpty {
+            let names = contents.unreadable.map(\.url.lastPathComponent).joined(separator: ", ")
+            errorMessage = String(localized: "No se pudo leer: \(names)")
+        }
+        // Lyrics typed while the library was loading win over the saved ones.
+        guard presentation == nil, lyrics.isEmpty,
+              let latest = contents.presentations.max(by: { $0.modifiedAt < $1.modifiedAt })
+        else { return }
+        presentation = latest
+        lyrics = latest.slides.map(\.text).joined(separator: "\n\n")
+        live.load(latest)
+        compositor.prepare(live.slides)
+    }
+
+    /// Writes pending changes now. Called before the app quits.
+    func flush() async {
+        await autosaver?.flush()
     }
 
     // MARK: Output
@@ -42,8 +96,23 @@ final class SpikeModel {
     // MARK: Content
 
     func loadLyrics() {
-        live.load(LyricsParser.slides(from: lyrics))
+        let slides = LyricsParser.slides(from: lyrics)
+        let firstLine = slides.first?.text.split(whereSeparator: \.isNewline).first.map(String.init)
+        var updated = presentation ?? Presentation(title: "")
+        updated.title = firstLine ?? ""
+        updated.slides = slides
+        updated.modifiedAt = Date()
+        presentation = updated
+
+        live.load(updated)
         compositor.prepare(live.slides)
+
+        // Saved in the background shortly after; showing slides never waits for disk.
+        if let autosaver {
+            Task {
+                await autosaver.schedule(updated)
+            }
+        }
     }
 
     func chooseVideo() {
