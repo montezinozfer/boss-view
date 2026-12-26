@@ -26,6 +26,12 @@ public final class OutputCompositor {
         rootLayer.addSublayer(text.layer)
     }
 
+    /// Announces the slides that may be shown next, so their text is drawn ahead
+    /// of time and showing one does not wait for drawing.
+    public func prepare(_ slides: [Slide]) {
+        text.prepare(slides)
+    }
+
     /// Updates only the layers whose content changed since the last call.
     /// Slide changes are synchronous; a new background loads asynchronously.
     public func apply(_ state: OutputState) {

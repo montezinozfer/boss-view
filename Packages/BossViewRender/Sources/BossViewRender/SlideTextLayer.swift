@@ -10,25 +10,37 @@ extension RGBAColor {
     }
 }
 
+/// A slide's text drawn ahead of time, with where it goes on the canvas.
+public struct RenderedSlide: @unchecked Sendable {
+    public let image: CGImage
+    /// Position inside the canvas, in pixels with a bottom-left origin.
+    public let frame: CGRect
+
+    var byteCount: Int { image.bytesPerRow * image.height }
+}
+
 /// Draws a slide's text with Core Text. Pure drawing code with no layer or
-/// window involved, so the same output can later feed thumbnails.
+/// window involved, so it can run off the main thread and later feed thumbnails.
 public enum SlideTextRenderer {
     /// Empty band on each side of the text, as a fraction of the width.
     public static let horizontalMargin: CGFloat = 0.05
 
-    /// Renders `slide` into a transparent bitmap of `size` points at `scale`.
-    public static func image(for slide: Slide, size: CGSize, scale: CGFloat) -> CGImage? {
-        let width = Int((size.width * scale).rounded())
-        let height = Int((size.height * scale).rounded())
-        guard width > 0, height > 0, !slide.text.isEmpty else { return nil }
+    /// Renders `slide` for a canvas of `size` points at `scale`. The bitmap
+    /// covers only the area the text, outline and shadow can touch.
+    public static func render(_ slide: Slide, size: CGSize, scale: CGFloat) -> RenderedSlide? {
+        let canvas = CGSize(width: (size.width * scale).rounded(), height: (size.height * scale).rounded())
+        guard canvas.width > 0, canvas.height > 0, !slide.text.isEmpty,
+            let layout = Layout(slide: slide, canvas: canvas)
+        else { return nil }
 
+        let crop = layout.inkBounds
         let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
         let bitmapInfo = CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
         guard
             let context = CGContext(
                 data: nil,
-                width: width,
-                height: height,
+                width: Int(crop.width),
+                height: Int(crop.height),
                 bitsPerComponent: 8,
                 bytesPerRow: 0,
                 space: colorSpace,
@@ -36,43 +48,91 @@ public enum SlideTextRenderer {
             )
         else { return nil }
 
-        draw(slide, in: context, size: CGSize(width: width, height: height))
-        return context.makeImage()
+        context.translateBy(x: -crop.minX, y: -crop.minY)
+        draw(layout, in: context)
+        guard let image = context.makeImage() else { return nil }
+        return RenderedSlide(image: image, frame: crop)
     }
 
-    /// Draws `slide` centered in a canvas of `size` pixels with a bottom-left origin.
-    public static func draw(_ slide: Slide, in context: CGContext, size: CGSize) {
-        let style = slide.style
-        let fontSize = CGFloat(style.relativeSize) * size.height
-        guard fontSize > 0 else { return }
+    /// Where the text goes on a canvas measured in pixels with a bottom-left origin.
+    private struct Layout {
+        let style: TextStyle
+        let text: String
+        let fontSize: CGFloat
+        let attributes: [NSAttributedString.Key: Any]
+        let fillSetter: CTFramesetter
+        /// Text box: full usable width, fitted height, centered vertically.
+        let box: CGRect
+        /// Whole-pixel area that text, outline and shadow can touch.
+        let inkBounds: CGRect
 
-        let base: [NSAttributedString.Key: Any] = [
-            key(kCTFontAttributeName): CTFontCreateWithName(style.fontName as CFString, fontSize, nil),
-            key(kCTParagraphStyleAttributeName): paragraphStyle(for: style.alignment),
-        ]
+        init?(slide: Slide, canvas: CGSize) {
+            let style = slide.style
+            let fontSize = CGFloat(style.relativeSize) * canvas.height
+            guard fontSize > 0 else { return nil }
 
-        var fillAttributes = base
-        fillAttributes[key(kCTForegroundColorAttributeName)] = style.color.cgColor
-        let fillSetter = CTFramesetterCreateWithAttributedString(
-            NSAttributedString(string: slide.text, attributes: fillAttributes)
-        )
+            let attributes: [NSAttributedString.Key: Any] = [
+                key(kCTFontAttributeName): CTFontCreateWithName(style.fontName as CFString, fontSize, nil),
+                key(kCTParagraphStyleAttributeName): paragraphStyle(for: style.alignment),
+            ]
+            var fillAttributes = attributes
+            fillAttributes[key(kCTForegroundColorAttributeName)] = style.color.cgColor
+            let fillSetter = CTFramesetterCreateWithAttributedString(
+                NSAttributedString(string: slide.text, attributes: fillAttributes)
+            )
 
-        let boxWidth = size.width * (1 - 2 * horizontalMargin)
-        let fitted = CTFramesetterSuggestFrameSizeWithConstraints(
-            fillSetter,
-            CFRange(location: 0, length: 0),
-            nil,
-            CGSize(width: boxWidth, height: .greatestFiniteMagnitude),
-            nil
-        )
-        let boxHeight = min(fitted.height.rounded(.up) + 2, size.height)
-        let box = CGRect(
-            x: (size.width - boxWidth) / 2,
-            y: (size.height - boxHeight) / 2,
-            width: boxWidth,
-            height: boxHeight
-        )
-        let path = CGPath(rect: box, transform: nil)
+            let boxWidth = canvas.width * (1 - 2 * horizontalMargin)
+            let fitted = CTFramesetterSuggestFrameSizeWithConstraints(
+                fillSetter,
+                CFRange(location: 0, length: 0),
+                nil,
+                CGSize(width: boxWidth, height: .greatestFiniteMagnitude),
+                nil
+            )
+            let boxHeight = min(fitted.height.rounded(.up) + 2, canvas.height)
+            let box = CGRect(
+                x: (canvas.width - boxWidth) / 2,
+                y: (canvas.height - boxHeight) / 2,
+                width: boxWidth,
+                height: boxHeight
+            )
+
+            // Room around the glyphs for the outline, the shadow and glyph overhang.
+            var padding = fontSize * 0.25
+            if let outline = style.outline {
+                padding += CGFloat(outline.relativeWidth) * fontSize
+            }
+            if let shadow = style.shadow {
+                let offset = max(abs(shadow.relativeOffsetX), abs(shadow.relativeOffsetY))
+                padding += CGFloat(offset + shadow.relativeBlur) * fontSize
+            }
+            let inkWidth = min(fitted.width.rounded(.up), boxWidth)
+            let inkMinX: CGFloat =
+                switch style.alignment {
+                case .leading: box.minX
+                case .center: box.midX - inkWidth / 2
+                case .trailing: box.maxX - inkWidth
+                }
+            let inkBounds = CGRect(x: inkMinX, y: box.minY, width: inkWidth, height: box.height)
+                .insetBy(dx: -padding, dy: -padding)
+                .integral
+                .intersection(CGRect(origin: .zero, size: canvas))
+            guard !inkBounds.isEmpty else { return nil }
+
+            self.style = style
+            self.text = slide.text
+            self.fontSize = fontSize
+            self.attributes = attributes
+            self.fillSetter = fillSetter
+            self.box = box
+            self.inkBounds = inkBounds
+        }
+    }
+
+    private static func draw(_ layout: Layout, in context: CGContext) {
+        let style = layout.style
+        let fontSize = layout.fontSize
+        let path = CGPath(rect: layout.box, transform: nil)
         let wholeText = CFRange(location: 0, length: 0)
 
         context.saveGState()
@@ -96,17 +156,17 @@ public enum SlideTextRenderer {
         if let outline = style.outline, outline.relativeWidth > 0 {
             // The stroke is centered on the glyph edge, so it is drawn at twice
             // the width and the fill on top hides its inner half.
-            var strokeAttributes = base
+            var strokeAttributes = layout.attributes
             strokeAttributes[key(kCTForegroundColorAttributeName)] = outline.color.cgColor
             strokeAttributes[key(kCTStrokeColorAttributeName)] = outline.color.cgColor
             strokeAttributes[key(kCTStrokeWidthAttributeName)] = outline.relativeWidth * 2 * 100
             let strokeSetter = CTFramesetterCreateWithAttributedString(
-                NSAttributedString(string: slide.text, attributes: strokeAttributes)
+                NSAttributedString(string: layout.text, attributes: strokeAttributes)
             )
             CTFrameDraw(CTFramesetterCreateFrame(strokeSetter, wholeText, path, nil), context)
         }
 
-        CTFrameDraw(CTFramesetterCreateFrame(fillSetter, wholeText, path, nil), context)
+        CTFrameDraw(CTFramesetterCreateFrame(layout.fillSetter, wholeText, path, nil), context)
         context.endTransparencyLayer()
     }
 
@@ -133,15 +193,40 @@ public enum SlideTextRenderer {
 }
 
 /// Slide layer of the output: shows one slide's text and crossfades between slides.
+///
+/// Slides announced with `prepare(_:)` are drawn in the background and kept, so
+/// showing one only swaps an image. A slide that is not ready is drawn on the spot.
 @MainActor
 final class SlideTextLayer {
     let layer = CALayer()
 
+    /// Most memory the kept bitmaps may use. Slides past it are drawn when shown.
+    static let cacheLimit = 96 * 1024 * 1024
+
+    private struct Entry {
+        let slide: Slide
+        let rendered: RenderedSlide?
+    }
+
+    private let imageLayer = CALayer()
     private var slide: Slide?
     private var scale: CGFloat = 1
+    private var prepared: [Slide] = []
+    private var cache: [UUID: Entry] = [:]
+    private var cachedBytes = 0
+    private var prerenderTask: Task<Void, Never>?
 
     init() {
-        layer.contentsGravity = .resize
+        imageLayer.contentsGravity = .resize
+        layer.addSublayer(imageLayer)
+    }
+
+    /// Announces the slides likely to be shown, so they are drawn ahead of time.
+    func prepare(_ slides: [Slide]) {
+        prepared = slides
+        cache = cache.filter { slides.contains($0.value.slide) }
+        cachedBytes = cache.values.reduce(0) { $0 + ($1.rendered?.byteCount ?? 0) }
+        prerender()
     }
 
     /// Shows `slide`, or nothing, crossfading from what was there.
@@ -159,19 +244,77 @@ final class SlideTextLayer {
 
     /// Resizes the layer and redraws the current slide at the new size, without a transition.
     func setFrame(_ frame: CGRect, scale: CGFloat) {
+        if frame.size != layer.bounds.size || scale != self.scale {
+            // Kept bitmaps are for the old size.
+            prerenderTask?.cancel()
+            cache.removeAll()
+            cachedBytes = 0
+        }
         self.scale = scale
         layer.frame = frame
-        layer.contentsScale = scale
         render()
+        prerender()
     }
 
     private func render() {
+        let rendered = slide.flatMap { rendered(for: $0) }
         // Disables the implicit animation only; an explicit fade added in show() still runs.
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        layer.contents = slide.flatMap {
-            SlideTextRenderer.image(for: $0, size: layer.bounds.size, scale: scale)
+        imageLayer.contents = rendered?.image
+        if let rendered {
+            imageLayer.frame = CGRect(
+                x: rendered.frame.minX / scale,
+                y: rendered.frame.minY / scale,
+                width: rendered.frame.width / scale,
+                height: rendered.frame.height / scale
+            )
         }
         CATransaction.commit()
+    }
+
+    private func rendered(for slide: Slide) -> RenderedSlide? {
+        if let entry = cache[slide.id], entry.slide == slide {
+            return entry.rendered
+        }
+        let size = layer.bounds.size
+        guard size.width > 0, size.height > 0 else { return nil }
+        let rendered = SlideTextRenderer.render(slide, size: size, scale: scale)
+        store(rendered, for: slide)
+        return rendered
+    }
+
+    /// Keeps a bitmap unless it would pass the memory limit. Returns whether it was kept.
+    @discardableResult
+    private func store(_ rendered: RenderedSlide?, for slide: Slide) -> Bool {
+        if let old = cache.removeValue(forKey: slide.id) {
+            cachedBytes -= old.rendered?.byteCount ?? 0
+        }
+        let bytes = rendered?.byteCount ?? 0
+        guard cachedBytes + bytes <= Self.cacheLimit else { return false }
+        cache[slide.id] = Entry(slide: slide, rendered: rendered)
+        cachedBytes += bytes
+        return true
+    }
+
+    /// Draws the announced slides that are not kept yet, off the main thread.
+    private func prerender() {
+        prerenderTask?.cancel()
+        let size = layer.bounds.size
+        let scale = scale
+        let pending = prepared.filter { cache[$0.id]?.slide != $0 }
+        guard size.width > 0, size.height > 0, !pending.isEmpty else { return }
+
+        prerenderTask = Task { [weak self] in
+            for slide in pending {
+                let rendered = await Task.detached(priority: .userInitiated) {
+                    SlideTextRenderer.render(slide, size: size, scale: scale)
+                }.value
+                // Cancelled means the size or the slide list changed meanwhile.
+                guard !Task.isCancelled, let self else { return }
+                if self.cache[slide.id]?.slide == slide { continue }
+                guard self.store(rendered, for: slide) else { return }
+            }
+        }
     }
 }

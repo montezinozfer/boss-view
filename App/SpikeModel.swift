@@ -43,6 +43,7 @@ final class SpikeModel {
 
     func loadLyrics() {
         live.load(LyricsParser.slides(from: lyrics))
+        compositor.prepare(live.slides)
     }
 
     func chooseVideo() {
