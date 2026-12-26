@@ -6,8 +6,8 @@ con lo aprendido en los anteriores. No se planifican en detalle por adelantado.
 | Hito | Entregable | Spec | Estado |
 |---|---|---|---|
 | **M0 Bootstrap** | Repo, paquetes, proyecto Xcode, Makefile, CI | `00-bootstrap.md` | Hecho. CI en verde; falta abrir la app en un Mac |
-| **M1 Spike de salida** | Control + salida a segunda pantalla + video en loop + texto con crossfade. Presupuestos medidos. Decisión de seguir o cambiar de enfoque | `01-spike-salida.md` | Spec escrita, pendiente de aprobar |
-| **M2 Modelo y archivos** | Modelos completos, formato `.bvpres`/`.bvlist`, biblioteca en disco, autosave | por escribir | — |
+| **M1 Spike de salida** | Control + salida a segunda pantalla + video en loop + texto con crossfade. Presupuestos medidos. Decisión de seguir o cambiar de enfoque | `01-spike-salida.md` | Hecho. Decisión: seguir. Ver `spike-results.md` |
+| **M2 Modelo y archivos** | Modelos completos, formato `.bvpres`/`.bvlist`, biblioteca en disco, autosave | `02-modelo-y-archivos.md` | En curso: T1–T8 hechas, T9 escrita sin compilar |
 | **M3 Operación en vivo** | Biblioteca, playlist, rejilla de slides con miniaturas, teclado, limpiar capas | por escribir | — |
 | **M4 Editor y temas** | Editor de texto de slides, temas, importar letras desde texto plano | por escribir | — |
 | **M5 Medios** | Bandeja de medios, fondos de video e imagen, audio, transiciones configurables | por escribir | — |

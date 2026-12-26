@@ -6,8 +6,9 @@ Open source, nativo de macOS, ultraligero y rápido. Alternativa libre a ProPres
 
 ## Estado
 
-Fase actual: **M1 Spike de salida** (ver `docs/ROADMAP.md`). M0 completo: esqueleto con CI en verde.
-Spec activo: `.ai/specs/01-spike-salida.md` (pendiente de aprobar).
+Fase actual: **M2 Modelo y archivos** (ver `docs/ROADMAP.md`). M0 y M1 completos; el spike decidió
+seguir con Core Animation + AVFoundation (`docs/spike-results.md`).
+Spec activo: `.ai/specs/02-modelo-y-archivos.md` (aprobado; falta verificar T9 en Mac).
 
 ## Stack (decidido, no cambiar sin aprobación)
 
@@ -82,7 +83,7 @@ La app se usa frente a público. Un fallo en pantalla es el peor bug posible.
 4. Conectar o desconectar una pantalla no cierra la app ni mueve la salida a la pantalla del operador.
 5. Todo cambio del documento se guarda solo (autosave). Cerrar la app nunca pierde trabajo.
 
-## Presupuestos de rendimiento (objetivos; se miden en el spike M1)
+## Presupuestos de rendimiento (objetivos; medidas en `docs/spike-results.md`)
 
 | Métrica | Objetivo |
 |---|---|
