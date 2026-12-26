@@ -63,7 +63,7 @@ siguen leyendo.
 **What:** `Theme` (id, nombre, `TextStyle`). `Presentation` (id, título, autor y copyright opcionales,
 tema, slides, fecha de modificación). `Presentation.resolvedSlides`: los slides con el estilo del tema
 aplicado donde no hay estilo propio. Constructor desde título y letra en texto plano.
-**Files:** `Presentation.swift`, `PresentationTests.swift`
+**Files:** `Presentation.swift`, `PresentationTests.swift`, `LyricsParser.swift` (los slides importados ya no llevan estilo propio)
 **Verify:** [Linux] `make test-core`
 
 ### T3: LiveController carga presentaciones

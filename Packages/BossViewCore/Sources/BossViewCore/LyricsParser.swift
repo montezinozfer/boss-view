@@ -7,7 +7,7 @@ public enum LyricsParser {
     /// Lines made only of whitespace count as blank. Trailing whitespace is
     /// removed from every line, leading whitespace from each block, and empty
     /// blocks are dropped. Windows and classic Mac line endings are accepted.
-    public static func slides(from text: String, style: TextStyle = .default) -> [Slide] {
+    public static func slides(from text: String, style: TextStyle? = nil) -> [Slide] {
         let normalized = text
             .replacingOccurrences(of: "\r\n", with: "\n")
             .replacingOccurrences(of: "\r", with: "\n")
