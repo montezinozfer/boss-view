@@ -332,4 +332,15 @@ private func no(_ value: Bool, _ location: SourceLocation = #_sourceLocation) {
         #expect(workspace.slidesToPrepare.map(\.text) == ["b1", "b2", "a1", "a2", "a3"])
         #expect(workspace.slidesToPrepare.allSatisfy { $0.style != nil })
     }
+
+    @Test func whenCrossingIsOnTheNeighboursAreAlsoPrepared() {
+        var (workspace, playlist) = fixture()
+        workspace.selectPlaylistItem(playlist.items[3].id)
+        #expect(workspace.slidesToPrepare.map(\.text) == ["b1", "b2"])
+
+        workspace.advancesAcrossPresentations = true
+        // Next is the second A (first slide); previous is the first A (last slide),
+        // skipping the empty presentation in between.
+        #expect(workspace.slidesToPrepare.map(\.text) == ["b1", "b2", "a1", "a3"])
+    }
 }

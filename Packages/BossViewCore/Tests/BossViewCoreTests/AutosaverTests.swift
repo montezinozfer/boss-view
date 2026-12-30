@@ -128,6 +128,29 @@ import Testing
         #expect(saved == [Doc(id: 1, text: "a"), Doc(id: 2, text: "b")])
     }
 
+    @Test func aDiscardedDocumentIsNotSaved() async {
+        let disk = Disk()
+        let saver = autosaver(disk, sleep: Self.never)
+        await saver.schedule(Doc(id: 1, text: "a"))
+        await saver.schedule(Doc(id: 2, text: "b"))
+
+        await saver.discard(1)
+        await saver.flush()
+
+        #expect(await disk.saved == [Doc(id: 2, text: "b")])
+        #expect(await saver.hasPendingChanges == false)
+    }
+
+    @Test func aDiscardedDocumentCanBeScheduledAgain() async {
+        let disk = Disk()
+        let saver = autosaver(disk, sleep: Self.never)
+        await saver.schedule(Doc(id: 1, text: "a"))
+        await saver.discard(1)
+        await saver.schedule(Doc(id: 1, text: "b"))
+        await saver.flush()
+        #expect(await disk.saved == [Doc(id: 1, text: "b")])
+    }
+
     @Test func worksWithTheLibraryStore() async throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("bossview-tests-\(UUID().uuidString)", isDirectory: true)

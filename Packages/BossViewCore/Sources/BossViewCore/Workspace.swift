@@ -91,6 +91,16 @@ public struct Workspace: Sendable, Equatable {
         if let onAir = live.state.slide, seen.insert(onAir.id).inserted {
             result.append(onAir)
         }
+        if advancesAcrossPresentations {
+            // The slides an arrow key can reach in the neighbouring presentations.
+            let reachable = [
+                neighbour(forward: true)?.presentation.resolvedSlides.first,
+                neighbour(forward: false)?.presentation.resolvedSlides.last,
+            ]
+            for case let slide? in reachable where seen.insert(slide.id).inserted {
+                result.append(slide)
+            }
+        }
         return result
     }
 
@@ -211,16 +221,24 @@ public struct Workspace: Sendable, Equatable {
     /// Moves to the neighbouring presentation of the playlist that has slides,
     /// chooses it and sends its first slide (forward) or its last one (backward).
     private mutating func cross(forward: Bool) -> Bool {
-        guard let playlist, var anchor = selectionAnchor(in: playlist) else { return false }
+        guard let (itemID, presentation) = neighbour(forward: forward) else { return false }
+        selection = Selection(presentationID: presentation.id, itemID: itemID)
+        return live.go(forward ? 0 : presentation.slides.count - 1, of: presentation)
+    }
+
+    /// The closest presentation with slides below (or above) the chosen one in
+    /// the playlist, with the row it stands on.
+    private func neighbour(forward: Bool) -> (itemID: UUID, presentation: Presentation)? {
+        guard let playlist, var anchor = selectionAnchor(in: playlist) else { return nil }
         while let entry = forward
             ? library.presentationEntry(after: anchor, in: playlist)
             : library.presentationEntry(before: anchor, in: playlist)
         {
             anchor = entry.id
-            guard let presentation = entry.presentation, !presentation.slides.isEmpty else { continue }
-            selection = Selection(presentationID: presentation.id, itemID: entry.id)
-            return live.go(forward ? 0 : presentation.slides.count - 1, of: presentation)
+            if let presentation = entry.presentation, !presentation.slides.isEmpty {
+                return (entry.id, presentation)
+            }
         }
-        return false
+        return nil
     }
 }

@@ -18,6 +18,8 @@ public actor Autosaver<Document: Identifiable & Sendable> where Document.ID: Sen
     /// Latest unsaved state of each document.
     private var pending: [Document.ID: Document] = [:]
     private var timer: Task<Void, Never>?
+    /// Documents dropped with `discard(_:)` while a write of theirs could still fail.
+    private var discarded: Set<Document.ID> = []
 
     /// - Parameters:
     ///   - delay: Quiet time after the last change before saving.
@@ -43,6 +45,7 @@ public actor Autosaver<Document: Identifiable & Sendable> where Document.ID: Sen
     /// Records a changed document and restarts the wait.
     public func schedule(_ document: Document) {
         pending[document.id] = document
+        discarded.remove(document.id)
         timer?.cancel()
         timer = Task { [delay, sleep] in
             do {
@@ -64,6 +67,13 @@ public actor Autosaver<Document: Identifiable & Sendable> where Document.ID: Sen
         return await saveBatch()
     }
 
+    /// Forgets the unsaved state of a document, so it is not written again.
+    /// Call it before deleting the document's file.
+    public func discard(_ id: Document.ID) {
+        pending[id] = nil
+        discarded.insert(id)
+    }
+
     /// Waits for the save started by the timer, if any. For tests.
     func settle() async {
         await timer?.value
@@ -73,6 +83,8 @@ public actor Autosaver<Document: Identifiable & Sendable> where Document.ID: Sen
     private func saveBatch() async -> [Document.ID] {
         let batch = pending
         pending.removeAll()
+        // Only a write in this batch can bring a discarded document back.
+        discarded.removeAll()
         var failed: [Document.ID] = []
         for (id, document) in batch {
             do {
@@ -81,7 +93,7 @@ public actor Autosaver<Document: Identifiable & Sendable> where Document.ID: Sen
                 failed.append(id)
                 onFailure?(document, error)
                 // Keep it for the next attempt, unless a newer state arrived meanwhile.
-                if pending[id] == nil {
+                if pending[id] == nil, !discarded.contains(id) {
                     pending[id] = document
                 }
             }
