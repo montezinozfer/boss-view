@@ -4,16 +4,17 @@ import SwiftUI
 @main
 struct BossViewApp: App {
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
-    @State private var model = SpikeModel()
+    @State private var model = AppModel()
 
     var body: some Scene {
-        WindowGroup {
-            ContentView(model: model)
+        // A single control window: there is one output and one thing on air.
+        Window("BossView", id: "control") {
+            MainWindowView(model: model)
                 .task {
                     delegate.beforeQuit = { [model] in
                         await model.flush()
                     }
-                    await model.restore()
+                    await model.load()
                 }
         }
     }
