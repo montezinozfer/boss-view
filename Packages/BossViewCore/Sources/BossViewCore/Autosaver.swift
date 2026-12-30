@@ -18,7 +18,13 @@ public actor Autosaver<Document: Identifiable & Sendable> where Document.ID: Sen
     /// Latest unsaved state of each document.
     private var pending: [Document.ID: Document] = [:]
     private var timer: Task<Void, Never>?
-    /// Documents dropped with `discard(_:)` while a write of theirs could still fail.
+    /// The batch being written, or the last one written. Batches run one after another.
+    private var saving: Task<[Document.ID], Never>?
+    /// The document whose write is in flight.
+    private var writing: Document.ID?
+    /// Callers of `discard(_:)` waiting for the write in flight to end.
+    private var writeWaiters: [CheckedContinuation<Void, Never>] = []
+    /// Documents dropped with `discard(_:)`; a failed write must not bring them back.
     private var discarded: Set<Document.ID> = []
 
     /// - Parameters:
@@ -58,7 +64,8 @@ public actor Autosaver<Document: Identifiable & Sendable> where Document.ID: Sen
         }
     }
 
-    /// Saves everything pending now. Call before quitting.
+    /// Saves everything pending now, after any save already running has ended.
+    /// Call before quitting.
     /// - Returns: Identifiers of the documents that could not be saved.
     @discardableResult
     public func flush() async -> [Document.ID] {
@@ -67,11 +74,15 @@ public actor Autosaver<Document: Identifiable & Sendable> where Document.ID: Sen
         return await saveBatch()
     }
 
-    /// Forgets the unsaved state of a document, so it is not written again.
-    /// Call it before deleting the document's file.
-    public func discard(_ id: Document.ID) {
+    /// Forgets the unsaved state of a document, so it is not written again, and
+    /// waits for a write of it that had already started. Call it before
+    /// deleting the document's file.
+    public func discard(_ id: Document.ID) async {
         pending[id] = nil
         discarded.insert(id)
+        if writing == id {
+            await withCheckedContinuation { writeWaiters.append($0) }
+        }
     }
 
     /// Waits for the save started by the timer, if any. For tests.
@@ -79,24 +90,40 @@ public actor Autosaver<Document: Identifiable & Sendable> where Document.ID: Sen
         await timer?.value
     }
 
+    /// Writes what is pending once the batch before this one has ended, so two
+    /// writes of the same document never overlap or land out of order.
     @discardableResult
     private func saveBatch() async -> [Document.ID] {
-        let batch = pending
-        pending.removeAll()
-        // Only a write in this batch can bring a discarded document back.
-        discarded.removeAll()
+        let previous = saving
+        let batch = Task { () -> [Document.ID] in
+            _ = await previous?.value
+            return await self.writePending()
+        }
+        saving = batch
+        return await batch.value
+    }
+
+    private func writePending() async -> [Document.ID] {
         var failed: [Document.ID] = []
-        for (id, document) in batch {
+        // Taken one at a time: a document discarded meanwhile is simply not there.
+        for id in Array(pending.keys) {
+            guard let document = pending.removeValue(forKey: id) else { continue }
+            writing = id
             do {
                 try await save(document)
             } catch {
                 failed.append(id)
                 onFailure?(document, error)
-                // Keep it for the next attempt, unless a newer state arrived meanwhile.
+                // Keep it for the next attempt, unless a newer state arrived
+                // meanwhile or the document was dropped.
                 if pending[id] == nil, !discarded.contains(id) {
                     pending[id] = document
                 }
             }
+            writing = nil
+            let waiters = writeWaiters
+            writeWaiters.removeAll()
+            waiters.forEach { $0.resume() }
         }
         return failed
     }

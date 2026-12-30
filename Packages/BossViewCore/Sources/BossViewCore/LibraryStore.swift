@@ -46,6 +46,8 @@ public actor LibraryStore {
         public var presentations: [Presentation] = []
         public var playlists: [Playlist] = []
         public var unreadable: [UnreadableFile] = []
+
+        public init() {}
     }
 
     public let layout: LibraryLayout

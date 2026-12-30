@@ -151,6 +151,138 @@ import Testing
         #expect(await disk.saved == [Doc(id: 1, text: "b")])
     }
 
+    /// A disk whose writes wait until they are let through, and can fail.
+    private actor SlowDisk {
+        var log: [String] = []
+        var failing: Set<String> = []
+        private var waiters: [CheckedContinuation<Void, Never>] = []
+        private var started = 0
+
+        func write(_ doc: Doc) async throws {
+            started += 1
+            await withCheckedContinuation { waiters.append($0) }
+            if failing.contains(doc.text) {
+                log.append("fail \(doc.text)")
+                throw WriteFailed()
+            }
+            log.append("write \(doc.text)")
+        }
+
+        func delete(_ id: Int) { log.append("delete \(id)") }
+        func fail(_ text: String) { failing.insert(text) }
+
+        /// Lets the oldest waiting write go on.
+        func release() {
+            if !waiters.isEmpty { waiters.removeFirst().resume() }
+        }
+
+        func waitForWrites(_ count: Int) async {
+            while started < count { await Task.yield() }
+        }
+    }
+
+    private func slowSaver(_ disk: SlowDisk) -> Autosaver<Doc> {
+        Autosaver(sleep: Self.never, save: { try await disk.write($0) })
+    }
+
+    @Test func flushWaitsForASaveAlreadyRunning() async {
+        let disk = SlowDisk()
+        let saver = slowSaver(disk)
+        await saver.schedule(Doc(id: 1, text: "a"))
+        let first = Task { await saver.flush() }
+        await disk.waitForWrites(1)
+
+        let second = Task { await saver.flush() }
+        for _ in 0..<50 { await Task.yield() }
+        #expect(await disk.log.isEmpty)
+
+        await disk.release()
+        _ = await first.value
+        _ = await second.value
+        #expect(await disk.log == ["write a"])
+    }
+
+    @Test func discardWaitsForTheWriteInFlightSoTheDeleteComesLast() async {
+        let disk = SlowDisk()
+        let saver = slowSaver(disk)
+        await saver.schedule(Doc(id: 1, text: "a"))
+        let flush = Task { await saver.flush() }
+        await disk.waitForWrites(1)
+
+        let delete = Task {
+            await saver.discard(1)
+            await disk.delete(1)
+        }
+        for _ in 0..<50 { await Task.yield() }
+        await disk.release()
+        _ = await flush.value
+        await delete.value
+
+        #expect(await disk.log == ["write a", "delete 1"])
+        #expect(await saver.hasPendingChanges == false)
+    }
+
+    @Test func aDocumentDiscardedDuringABatchIsNotWritten() async {
+        let disk = SlowDisk()
+        let saver = slowSaver(disk)
+        await saver.schedule(Doc(id: 1, text: "a"))
+        await saver.schedule(Doc(id: 2, text: "b"))
+        let flush = Task { await saver.flush() }
+        await disk.waitForWrites(1)
+
+        // One of them is being written. Dropping both must stop the other one
+        // from ever reaching the disk.
+        let first = Task { await saver.discard(1) }
+        let second = Task { await saver.discard(2) }
+        // The one not being written leaves the queue at once.
+        while await saver.hasPendingChanges { await Task.yield() }
+        await disk.release()
+        _ = await flush.value
+        await first.value
+        await second.value
+
+        #expect(await disk.log.count == 1)
+        #expect(await saver.hasPendingChanges == false)
+    }
+
+    @Test func aFailedWriteOfADiscardedDocumentIsNotRetried() async {
+        let disk = SlowDisk()
+        let saver = slowSaver(disk)
+        await disk.fail("a")
+        await saver.schedule(Doc(id: 1, text: "a"))
+        let flush = Task { await saver.flush() }
+        await disk.waitForWrites(1)
+
+        let discard = Task { await saver.discard(1) }
+        for _ in 0..<50 { await Task.yield() }
+        await disk.release()
+        _ = await flush.value
+        await discard.value
+
+        #expect(await saver.hasPendingChanges == false)
+    }
+
+    @Test func aFailedOldWriteDoesNotReplaceANewerState() async {
+        let disk = SlowDisk()
+        let saver = slowSaver(disk)
+        await disk.fail("v1")
+        await saver.schedule(Doc(id: 1, text: "v1"))
+        let first = Task { await saver.flush() }
+        await disk.waitForWrites(1)
+
+        await saver.schedule(Doc(id: 1, text: "v2"))
+        let second = Task { await saver.flush() }
+        for _ in 0..<50 { await Task.yield() }
+        await disk.release()
+        _ = await first.value
+        await disk.waitForWrites(2)
+        await disk.release()
+        _ = await second.value
+
+        #expect(await disk.log == ["fail v1", "write v2"])
+        #expect(await saver.hasPendingChanges == false)
+    }
+
     @Test func worksWithTheLibraryStore() async throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("bossview-tests-\(UUID().uuidString)", isDirectory: true)

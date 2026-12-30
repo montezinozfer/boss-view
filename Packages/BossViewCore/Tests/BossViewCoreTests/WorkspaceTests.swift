@@ -343,4 +343,15 @@ private func no(_ value: Bool, _ location: SourceLocation = #_sourceLocation) {
         // skipping the empty presentation in between.
         #expect(workspace.slidesToPrepare.map(\.text) == ["b1", "b2", "a1", "a3"])
     }
+
+    @Test func nextStepsOverAChosenPresentationWithoutSlidesWhenCrossing() {
+        var (workspace, playlist) = fixture()
+        workspace.selectPlaylistItem(playlist.items[2].id)
+        no(workspace.next())
+
+        workspace.advancesAcrossPresentations = true
+        yes(workspace.next())
+        #expect(workspace.live.state.slide?.text == "b1")
+        #expect(workspace.selection?.itemID == playlist.items[3].id)
+    }
 }

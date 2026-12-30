@@ -184,7 +184,9 @@ public struct Workspace: Sendable, Equatable {
     public mutating func next() -> Bool {
         guard let presentation = selectedPresentation else { return live.next() }
         guard isLoaded(presentation), let current = live.currentIndex else {
-            return live.go(0, of: presentation)
+            if live.go(0, of: presentation) { return true }
+            // A chosen presentation with no slides is stepped over, like when crossing.
+            return advancesAcrossPresentations && cross(forward: true)
         }
         if live.go(current + 1, of: presentation) { return true }
         guard advancesAcrossPresentations else { return false }
