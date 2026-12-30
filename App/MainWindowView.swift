@@ -15,7 +15,11 @@ struct MainWindowView: View {
                 .navigationSplitViewColumnWidth(min: 220, ideal: 270, max: 400)
         } detail: {
             VStack(spacing: 0) {
-                SlideGridView(model: model) { showsNewSong = true }
+                SlideGridView(
+                    model: model,
+                    onNewSong: { showsNewSong = true },
+                    onDidTrigger: { gridFocused = true }
+                )
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .focusable()
                     .focused($gridFocused)
@@ -98,7 +102,6 @@ struct MainWindowView: View {
             Button(model.outputTarget == .hidden ? "Mostrar salida" : "Ocultar salida") {
                 model.toggleOutput()
             }
-            .keyboardShortcut("o", modifiers: [.command, .shift])
         } label: {
             Label {
                 Text(verbatim: outputTitle)
@@ -107,7 +110,7 @@ struct MainWindowView: View {
             }
             .labelStyle(.titleAndIcon)
         }
-        .help("Dónde se ve la salida. ⌘⇧O la oculta o la vuelve a mostrar.")
+        .help("Dónde se ve la salida")
     }
 
     private var outputTarget: Binding<OutputWindowController.Target> {

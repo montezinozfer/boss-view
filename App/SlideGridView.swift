@@ -6,6 +6,8 @@ import SwiftUI
 struct SlideGridView: View {
     var model: AppModel
     var onNewSong: () -> Void
+    /// Called after a click on a slide, so the window can give the keyboard to the grid.
+    var onDidTrigger: () -> Void = {}
 
     private let columns = [GridItem(.adaptive(minimum: 200, maximum: 320), spacing: 12)]
 
@@ -19,24 +21,36 @@ struct SlideGridView: View {
                     description: Text("Bórrala y créala de nuevo pegando su letra.")
                 )
             } else {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text(verbatim: presentation.title.isEmpty ? String(localized: "Sin título") : presentation.title)
-                            .font(.title2.weight(.semibold))
-                            .lineLimit(1)
-                        LazyVGrid(columns: columns, alignment: .leading, spacing: 12) {
-                            ForEach(Array(slides.enumerated()), id: \.element.id) { index, slide in
-                                SlideCell(
-                                    slide: slide,
-                                    number: index + 1,
-                                    isOnAir: model.workspace.onAirSlideID == slide.id
-                                ) {
-                                    model.trigger(index)
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text(verbatim: presentation.title.isEmpty ? String(localized: "Sin título") : presentation.title)
+                                .font(.title2.weight(.semibold))
+                                .lineLimit(1)
+                            LazyVGrid(columns: columns, alignment: .leading, spacing: 12) {
+                                ForEach(Array(slides.enumerated()), id: \.element.id) { index, slide in
+                                    SlideCell(
+                                        slide: slide,
+                                        number: index + 1,
+                                        isOnAir: model.workspace.onAirSlideID == slide.id
+                                    ) {
+                                        model.trigger(index)
+                                        onDidTrigger()
+                                    }
+                                    .id(slide.id)
                                 }
                             }
                         }
+                        .padding(16)
                     }
-                    .padding(16)
+                    .onChange(of: model.workspace.onAirSlideID) { _, id in
+                        // Keeps the slide the audience sees in view while using the keyboard.
+                        if let id {
+                            withAnimation(.easeOut(duration: 0.15)) {
+                                proxy.scrollTo(id)
+                            }
+                        }
+                    }
                 }
             }
         } else if !model.isLoaded {

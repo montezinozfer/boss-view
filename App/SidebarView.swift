@@ -10,6 +10,10 @@ struct SidebarView: View {
     @State private var promptText = ""
     @State private var presentationToDelete: Presentation?
     @State private var playlistToDelete: Playlist?
+    /// What each list highlights. The lists own it; it is put back to what the
+    /// model says after every click, so a click on empty space cannot clear it.
+    @State private var playlistHighlight: UUID?
+    @State private var libraryHighlight: UUID?
 
     /// A request for a line of text: a new name or a new title.
     private enum TextPrompt: Equatable {
@@ -27,27 +31,43 @@ struct SidebarView: View {
             librarySection
                 .frame(minHeight: 180)
         }
-        .alert(promptTitle, isPresented: isPrompting) {
+        .onChange(of: model.workspace.selection, initial: true) {
+            syncHighlights()
+        }
+        .onChange(of: playlistHighlight) { _, itemID in
+            // Headers and missing rows cannot be chosen; the model ignores them.
+            if let itemID, itemID != model.workspace.selection?.itemID {
+                model.selectPlaylistItem(itemID)
+            }
+            syncHighlights()
+        }
+        .onChange(of: libraryHighlight) { _, id in
+            if let id, id != model.workspace.selection?.presentationID || model.workspace.selection?.itemID != nil {
+                model.selectPresentation(id)
+            }
+            syncHighlights()
+        }
+        // The value being edited is handed to the buttons, so they do not depend
+        // on the state that dismissing the dialog clears.
+        .alert(promptTitle, isPresented: isPrompting, presenting: prompt) { request in
             TextField("Nombre", text: $promptText)
-            Button("Aceptar") { commitPrompt() }
+            Button("Aceptar") { commit(request) }
                 .keyboardShortcut(.defaultAction)
-            Button("Cancelar", role: .cancel) { prompt = nil }
+            Button("Cancelar", role: .cancel) {}
         }
         .confirmationDialog(
             deletePresentationTitle,
             isPresented: Binding(
                 get: { presentationToDelete != nil },
                 set: { if !$0 { presentationToDelete = nil } }
-            )
-        ) {
+            ),
+            presenting: presentationToDelete
+        ) { presentation in
             Button("Borrar canción", role: .destructive) {
-                if let id = presentationToDelete?.id {
-                    model.deletePresentation(id)
-                }
-                presentationToDelete = nil
+                model.deletePresentation(presentation.id)
             }
-            Button("Cancelar", role: .cancel) { presentationToDelete = nil }
-        } message: {
+            Button("Cancelar", role: .cancel) {}
+        } message: { _ in
             Text("Se quitará de la biblioteca y de todas las listas. El archivo se mueve a la papelera de la biblioteca.")
         }
         .confirmationDialog(
@@ -55,18 +75,26 @@ struct SidebarView: View {
             isPresented: Binding(
                 get: { playlistToDelete != nil },
                 set: { if !$0 { playlistToDelete = nil } }
-            )
-        ) {
+            ),
+            presenting: playlistToDelete
+        ) { playlist in
             Button("Borrar lista", role: .destructive) {
-                if let id = playlistToDelete?.id {
-                    model.deletePlaylist(id)
-                }
-                playlistToDelete = nil
+                model.deletePlaylist(playlist.id)
             }
-            Button("Cancelar", role: .cancel) { playlistToDelete = nil }
-        } message: {
+            Button("Cancelar", role: .cancel) {}
+        } message: { _ in
             Text("Las canciones siguen en la biblioteca.")
         }
+    }
+
+    /// Makes both lists highlight what the model has chosen: the playlist row
+    /// it was chosen from, or the library row when it was chosen there.
+    private func syncHighlights() {
+        let selection = model.workspace.selection
+        let playlist = selection?.itemID
+        let library = selection?.itemID == nil ? selection?.presentationID : nil
+        if playlistHighlight != playlist { playlistHighlight = playlist }
+        if libraryHighlight != library { libraryHighlight = library }
     }
 
     // MARK: Playlist
@@ -84,6 +112,7 @@ struct SidebarView: View {
                 .buttonStyle(.borderless)
                 .help("Añadir cabecera")
                 .disabled(model.workspace.playlist == nil)
+                .layoutPriority(1)
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
@@ -91,9 +120,14 @@ struct SidebarView: View {
             if model.workspace.playlistEntries.isEmpty {
                 emptyHint("Añade canciones desde la biblioteca con doble clic.")
             } else {
-                List(selection: playlistSelection) {
+                List(selection: $playlistHighlight) {
                     ForEach(model.workspace.playlistEntries) { entry in
+                        // The menu is on each row, over its whole width, so
+                        // headers have one even though they cannot be chosen.
                         playlistRow(entry)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                            .contextMenu { playlistRowMenu(entry.id) }
                             .tag(entry.id)
                     }
                     .onMove { offsets, destination in
@@ -101,11 +135,6 @@ struct SidebarView: View {
                     }
                 }
                 .listStyle(.inset)
-                .contextMenu(forSelectionType: UUID.self) { ids in
-                    if let itemID = ids.first {
-                        playlistRowMenu(itemID)
-                    }
-                }
             }
         }
     }
@@ -135,20 +164,9 @@ struct SidebarView: View {
                 .lineLimit(1)
         }
         .menuStyle(.borderlessButton)
-        .fixedSize()
+        .fixedSize(horizontal: false, vertical: true)
         .help("Lista del servicio")
-    }
-
-    private var playlistSelection: Binding<UUID?> {
-        Binding(
-            get: { model.workspace.selection?.itemID },
-            set: { newValue in
-                // Headers and missing rows cannot be chosen; the model ignores them.
-                if let newValue {
-                    model.selectPlaylistItem(newValue)
-                }
-            }
-        )
+        .disabled(!model.isLoaded)
     }
 
     @ViewBuilder
@@ -199,6 +217,7 @@ struct SidebarView: View {
                 }
                 .buttonStyle(.borderless)
                 .help("Nueva canción")
+                .disabled(!model.isLoaded)
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
@@ -208,7 +227,7 @@ struct SidebarView: View {
                 .padding(.horizontal, 10)
                 .padding(.bottom, 6)
 
-            let results = model.workspace.libraryResults
+            let results = model.libraryResults
             if results.isEmpty {
                 emptyHint(
                     model.searchText.isEmpty
@@ -216,7 +235,7 @@ struct SidebarView: View {
                         : "Ninguna canción coincide con la búsqueda."
                 )
             } else {
-                List(selection: librarySelection) {
+                List(selection: $libraryHighlight) {
                     ForEach(results) { presentation in
                         presentationLabel(presentation)
                             .tag(presentation.id)
@@ -239,21 +258,6 @@ struct SidebarView: View {
                 }
             }
         }
-    }
-
-    private var librarySelection: Binding<UUID?> {
-        Binding(
-            get: {
-                // A song chosen from the playlist is highlighted there, not here.
-                guard let selection = model.workspace.selection, selection.itemID == nil else { return nil }
-                return selection.presentationID
-            },
-            set: { newValue in
-                if let newValue {
-                    model.selectPresentation(newValue)
-                }
-            }
-        )
     }
 
     // MARK: Shared pieces
@@ -313,17 +317,15 @@ struct SidebarView: View {
         }
     }
 
-    private func commitPrompt() {
+    private func commit(_ request: TextPrompt) {
         let text = promptText
-        switch prompt {
+        switch request {
         case .newPlaylist: model.createPlaylist(title: text)
         case .renamePlaylist(let id): model.renamePlaylist(id, to: text)
         case .newHeader: model.addHeader(text)
         case .renameHeader(let itemID): model.renameHeader(itemID, to: text)
         case .renamePresentation(let id): model.renamePresentation(id, to: text)
-        case nil: break
         }
-        prompt = nil
     }
 
     private var deletePresentationTitle: Text {

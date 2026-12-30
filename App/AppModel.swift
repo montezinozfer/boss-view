@@ -13,6 +13,9 @@ import UniformTypeIdentifiers
 @Observable
 final class AppModel {
     private(set) var workspace = Workspace()
+    /// The library list, filtered by the search text. Kept here so that live
+    /// commands do not run the search again.
+    private(set) var libraryResults: [Presentation] = []
     /// `false` until the library has been read from disk.
     private(set) var isLoaded = false
     private(set) var outputTarget: OutputWindowController.Target = .hidden
@@ -34,6 +37,9 @@ final class AppModel {
     @ObservationIgnored private var persistence: Task<Void, Never>?
     /// What the output was last told to draw ahead of time.
     @ObservationIgnored private var preparedSlides: [Slide] = []
+    /// Where the output was last shown, to bring it back there.
+    @ObservationIgnored private var lastVisibleTarget: OutputWindowController.Target?
+    @ObservationIgnored private var openPanel: NSOpenPanel?
 
     private enum Key {
         static let playlist = "lastPlaylistID"
@@ -107,16 +113,24 @@ final class AppModel {
         let changes = loaded.ensurePlaylist(title: String(localized: "Servicio"))
 
         workspace = loaded
+        libraryResults = loaded.libraryResults
         isLoaded = true
         persist(changes)
         prepareOutput()
     }
 
     /// Writes pending changes now. Called before the app quits.
-    func flush() async {
+    /// - Returns: `false` if something could not be saved.
+    func flush() async -> Bool {
         await persistence?.value
-        await presentationSaver?.flush()
-        await playlistSaver?.flush()
+        let presentations = await presentationSaver?.flush() ?? []
+        let playlists = await playlistSaver?.flush() ?? []
+        return presentations.isEmpty && playlists.isEmpty
+    }
+
+    /// Whether the audience can see the output right now.
+    var isOutputVisible: Bool {
+        outputTarget != .hidden
     }
 
     /// Hands the documents an edit left behind to the autosavers and the store,
@@ -151,6 +165,9 @@ final class AppModel {
     // MARK: Output
 
     func setOutputTarget(_ target: OutputWindowController.Target) {
+        if target != .hidden {
+            lastVisibleTarget = target
+        }
         outputTarget = target
         output.setTarget(target)
     }
@@ -160,18 +177,18 @@ final class AppModel {
         if outputTarget == .hidden {
             setOutputTarget(lastVisibleTarget ?? .windowed)
         } else {
-            lastVisibleTarget = outputTarget
             setOutputTarget(.hidden)
         }
     }
-
-    @ObservationIgnored private var lastVisibleTarget: OutputWindowController.Target?
 
     // MARK: Choosing (never changes the output)
 
     var searchText: String {
         get { workspace.searchText }
-        set { workspace.searchText = newValue }
+        set {
+            workspace.searchText = newValue
+            libraryResults = workspace.libraryResults
+        }
     }
 
     var advancesAcrossPresentations: Bool {
@@ -204,6 +221,7 @@ final class AppModel {
     }
 
     private func choose(_ command: (inout Workspace) -> Bool) {
+        guard isLoaded else { return }
         _ = command(&workspace)
         didChangeSelection()
     }
@@ -249,14 +267,23 @@ final class AppModel {
         perform { $0.clearAll() }
     }
 
+    /// Asks for a background video without blocking the window: slides can
+    /// still be triggered while the file panel is open.
     func chooseVideo() {
+        if let openPanel {
+            openPanel.makeKeyAndOrderFront(nil)
+            return
+        }
         let panel = NSOpenPanel()
         // Any file can be picked on purpose: a non-video must fail safely.
         panel.allowedContentTypes = [.movie, .data]
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        openPanel = panel
         Task {
+            let response = await panel.begin()
+            openPanel = nil
+            guard response == .OK, let url = panel.url else { return }
             await setBackground(url)
         }
     }
@@ -280,6 +307,7 @@ final class AppModel {
     /// Runs a live command and applies the new state to the output in the same
     /// main-thread turn, timing both together.
     private func perform(_ command: (inout Workspace) -> Void) {
+        // Before the library is read only the background can change.
         var updated = workspace
         let elapsed = Signposts.measure("trigger") {
             command(&updated)
@@ -348,7 +376,9 @@ final class AppModel {
     }
 
     private func edit(_ command: (inout Workspace) -> WorkspaceChanges) {
+        guard isLoaded else { return }
         let changes = command(&workspace)
+        libraryResults = workspace.libraryResults
         persist(changes)
         didChangeSelection()
     }
