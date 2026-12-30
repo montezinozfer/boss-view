@@ -1,3 +1,5 @@
+import Foundation
+
 /// State machine for what is on air.
 ///
 /// Commands go in, an immutable `OutputState` comes out. It is a value type
@@ -6,6 +8,9 @@
 public struct LiveController: Sendable, Equatable {
     /// Slides of the loaded presentation.
     public private(set) var slides: [Slide] = []
+
+    /// The presentation the loaded slides come from, if they were loaded from one.
+    public private(set) var presentationID: UUID?
 
     /// Index of the last slide sent to the output, if any.
     /// It survives `clear(.slide)` so `next()` continues from where the operator was.
@@ -20,6 +25,7 @@ public struct LiveController: Sendable, Equatable {
     /// loading a presentation must never change what the audience sees.
     public mutating func load(_ slides: [Slide]) {
         self.slides = slides
+        presentationID = nil
         currentIndex = nil
     }
 
@@ -28,6 +34,30 @@ public struct LiveController: Sendable, Equatable {
     /// The output is left untouched.
     public mutating func load(_ presentation: Presentation) {
         load(presentation.resolvedSlides)
+        presentationID = presentation.id
+    }
+
+    /// What a click on a slide does: sends slide `index` of `presentation` to the
+    /// output, loading the presentation first if another one was loaded. If that
+    /// slide is already on air it is taken off instead and the background stays.
+    /// - Returns: `false` if `index` is out of range; nothing changes.
+    @discardableResult
+    public mutating func trigger(_ index: Int, of presentation: Presentation) -> Bool {
+        let resolved = presentation.resolvedSlides
+        guard resolved.indices.contains(index) else { return false }
+        if state.slide == resolved[index] {
+            // Keeps the position, so `next()` continues from here.
+            if presentationID != presentation.id || slides != resolved {
+                load(presentation)
+            }
+            currentIndex = index
+            state.slide = nil
+            return true
+        }
+        if presentationID != presentation.id || slides != resolved {
+            load(presentation)
+        }
+        return go(index)
     }
 
     /// Sends the slide at `index` to the output.

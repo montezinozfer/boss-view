@@ -179,4 +179,91 @@ import Testing
         #expect(live.state == before)
         #expect(live.slides.map(\.text) == ["x"])
     }
+
+    // MARK: trigger
+
+    @Test func triggerLoadsThePresentationAndSendsTheSlide() {
+        let song = Presentation(title: "A", lyrics: "uno\n\ndos")
+        var live = LiveController()
+
+        let sent = live.trigger(1, of: song)
+
+        #expect(sent)
+        #expect(live.presentationID == song.id)
+        #expect(live.currentIndex == 1)
+        #expect(live.state.slide?.text == "dos")
+        #expect(live.state.slide?.style == song.theme.style)
+    }
+
+    @Test func triggerOnTheSlideOnAirTakesItOffAndKeepsTheBackground() {
+        let song = Presentation(title: "A", lyrics: "uno\n\ndos\n\ntres")
+        var live = LiveController()
+        live.setBackground(loop)
+        live.trigger(1, of: song)
+
+        let handled = live.trigger(1, of: song)
+
+        #expect(handled)
+        #expect(live.state.slide == nil)
+        #expect(live.state.background == loop)
+        #expect(live.currentIndex == 1)
+        live.next()
+        #expect(live.state.slide?.text == "tres")
+    }
+
+    @Test func triggerOnAnotherSlideOfTheSamePresentationDoesNotReload() {
+        let song = Presentation(title: "A", lyrics: "uno\n\ndos")
+        var live = LiveController()
+        live.trigger(0, of: song)
+        live.trigger(1, of: song)
+        #expect(live.state.slide?.text == "dos")
+        #expect(live.currentIndex == 1)
+    }
+
+    @Test func triggerSwitchesToAnotherPresentation() {
+        let first = Presentation(title: "A", lyrics: "uno\n\ndos")
+        let second = Presentation(title: "B", lyrics: "tres\n\ncuatro")
+        var live = LiveController()
+        live.trigger(1, of: first)
+
+        live.trigger(0, of: second)
+
+        #expect(live.presentationID == second.id)
+        #expect(live.slides.map(\.text) == ["tres", "cuatro"])
+        #expect(live.state.slide?.text == "tres")
+        live.next()
+        #expect(live.state.slide?.text == "cuatro")
+    }
+
+    @Test func triggerPicksUpAnEditedPresentation() {
+        var song = Presentation(title: "A", lyrics: "uno\n\ndos")
+        var live = LiveController()
+        live.trigger(0, of: song)
+        song.slides[1].text = "DOS"
+
+        live.trigger(1, of: song)
+
+        #expect(live.state.slide?.text == "DOS")
+        #expect(live.slides.map(\.text) == ["uno", "DOS"])
+    }
+
+    @Test func triggerOutOfRangeChangesNothing() {
+        let song = Presentation(title: "A", lyrics: "uno")
+        var live = loaded()
+        live.go(0)
+        let before = live
+
+        let sent = live.trigger(5, of: song)
+
+        #expect(!sent)
+        #expect(live == before)
+    }
+
+    @Test func loadingPlainSlidesForgetsThePresentation() {
+        let song = Presentation(title: "A", lyrics: "uno")
+        var live = LiveController()
+        live.load(song)
+        live.load(slides)
+        #expect(live.presentationID == nil)
+    }
 }
