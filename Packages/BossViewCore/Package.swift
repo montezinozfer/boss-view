@@ -3,6 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "BossViewCore",
+    platforms: [.macOS(.v14)],
     products: [
         .library(name: "BossViewCore", targets: ["BossViewCore"])
     ],
