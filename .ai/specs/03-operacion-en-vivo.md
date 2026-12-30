@@ -19,8 +19,11 @@ dispararla con clic o teclado y quitarla. Todo se guarda solo. El código del sp
 - **Elegir no es poner al aire.** Hacer clic en una canción muestra sus slides. La salida solo cambia
   al hacer clic en un slide o usar el teclado. Se puede mirar otra canción mientras una está al aire.
 - **Clic en el slide que está al aire lo quita.** Queda el fondo. (Pedido en M1.)
-- **Al llegar al último slide, "siguiente" no salta a la otra canción.** Cambiar de canción es un
-  gesto aparte (⌘↓ / ⌘↑, o clic). Evita poner al aire algo que nadie esperaba.
+- **Qué hace "siguiente" en el último slide es un ajuste.** Por defecto se detiene: cambiar de
+  canción es un gesto aparte (⌘↓ / ⌘↑, o clic) y nada inesperado sale al aire. Con el ajuste
+  "Al terminar una canción, pasar a la siguiente" activado, "siguiente" pone al aire el primer slide
+  de la canción siguiente de la lista, y "anterior" en el primer slide vuelve al último de la
+  canción anterior. Solo aplica si la canción al aire está en la lista actual. El ajuste se recuerda.
 - **La miniatura se dibuja con el mismo código que la salida.** Lo que se ve en la rejilla es lo que
   sale. Se dibujan en segundo plano; mientras tanto la celda muestra el texto.
 - **Todo lo que se puede disparar está preparado.** Se precargan los slides de la canción elegida y
@@ -100,7 +103,8 @@ dentro de la lista, saltando cabeceras y faltantes.
 ### T4: Workspace: qué se ve y qué está al aire
 **What:** `Workspace` (tipo por valor): biblioteca, lista actual, canción elegida, texto de búsqueda y
 `LiveController`. Órdenes: elegir lista, elegir canción, canción anterior/siguiente, disparar slide,
-siguiente/anterior, limpiar. Expone `slidesToPrepare` (canción elegida + la que está al aire).
+siguiente/anterior, limpiar. Ajuste `advancesAcrossPresentations` (apagado por defecto): encendido,
+siguiente/anterior cruzan a la canción vecina de la lista y la dejan elegida. Expone `slidesToPrepare` (canción elegida + la que está al aire).
 Elegir nunca cambia `state`.
 **Files:** `Workspace.swift`, `WorkspaceTests.swift`
 **Verify:** [Linux] `make test-core`
@@ -118,7 +122,7 @@ la app se lo pase al `Autosaver` sin decidir nada.
 `Autosaver` por tipo de documento, el compositor y la ventana de salida. Carga la biblioteca al
 arrancar e informa de archivos ilegibles. Cada orden se aplica al `Workspace`, se manda el estado al
 compositor en el mismo turno, se llama a `prepare` y se programan los guardados. Recuerda la última
-lista y canción en `UserDefaults`. Todavía no se usa.
+lista, la canción y el ajuste de pasar de canción en `UserDefaults`. Todavía no se usa.
 **Files:** `App/AppModel.swift`
 **Verify:** [Mac] en el punto de control 1.
 
@@ -168,7 +172,8 @@ rejilla muestra la miniatura sobre negro cuando está lista.
 
 ### T13: Menús y teclado
 **What:** Menús "Presentación" (siguiente, anterior, canción siguiente ⌘↓, canción anterior ⌘↑,
-limpiar slide ⌘1, limpiar fondo ⌘2, limpiar todo Esc), "Salida" (ocultar/mostrar ⌘⇧O, pantallas) y
+limpiar slide ⌘1, limpiar fondo ⌘2, limpiar todo Esc, y la casilla "Al terminar una canción, pasar a
+la siguiente"), "Salida" (ocultar/mostrar ⌘⇧O, pantallas) y
 "Archivo" (nueva canción ⌘N, buscar ⌘F) y "Visualización" (mostrar tiempos de disparo, como en el spike). Flechas y espacio funcionan con el foco en cualquier parte
 de la ventana, salvo cuando se está escribiendo en un campo de texto.
 **Files:** `App/AppCommands.swift`, `App/KeyboardMonitor.swift`, `App/BossViewApp.swift`
@@ -191,7 +196,8 @@ En Mac, con segunda pantalla y build Release:
 2. Buscar una palabra con acento escribiéndola sin acento: aparece.
 3. Añadir las tres a la lista, reordenarlas, poner una cabecera. Cerrar y abrir: el orden se conserva.
 4. Con una canción al aire, elegir otra y recorrer sus slides con la vista: la salida no cambia.
-5. Recorrer una canción con flechas y espacio; ⌘↓ pasa a la siguiente sin poner nada al aire.
+5. Recorrer una canción con flechas y espacio: en el último slide se detiene; ⌘↓ pasa a la
+   siguiente sin poner nada al aire. Activar "pasar a la siguiente": ahora la flecha cruza de canción.
 6. Clic en el slide al aire: desaparece la letra y queda el fondo.
 7. ⌘⇧O oculta la salida a pantalla completa; el botón de salida lo refleja.
 8. Borrar la canción que está al aire: la salida no cambia; el archivo está en `.trash/`.
