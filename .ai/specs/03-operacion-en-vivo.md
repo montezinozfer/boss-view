@@ -186,6 +186,31 @@ inglés traducido. `project.yml` declara el idioma de desarrollo.
 **Verify:** [Mac] **Punto de control 2.** Con el sistema en inglés la app sale en inglés; en español,
 en español.
 
+## Cambios durante la implementación
+
+Lo que se apartó del texto original de esta spec, y por qué:
+
+- **T11 se adelantó al punto de control 1.** Sin la hoja de "Nueva canción" la biblioteca
+  podía quedar vacía y no habría nada que probar.
+- **Las flechas actúan sobre la canción elegida (la que se ve), no sobre la que está al aire.**
+  Si la elegida no es la que está al aire, "siguiente" envía su primer slide y "anterior" no hace
+  nada. Sin nada elegido, actúan sobre la que está al aire.
+- **Con "pasar a la siguiente canción" activado, una canción elegida sin slides se salta** al
+  pulsar "siguiente".
+- **Borrar una canción la quita de todas las listas.** Lo que esté al aire se queda al aire.
+- **`Autosaver`** (archivo de M2) ganó `discard(_:)` y ahora escribe los lotes de uno en uno:
+  hacía falta para que borrar una canción no la volviera a escribir, y para que salir de la app
+  espere a un guardado que ya estaba en curso. `LibraryStore.Contents` ganó un `init` público.
+- **Salir de la app** (fuera de las tareas originales, añadido tras la revisión): cerrar la
+  ventana de control ya no cierra la app; si la salida está visible, salir pide confirmación; si un
+  guardado falla al salir, se avisa y se puede cancelar.
+- **La cuadrícula sigue al slide al aire** (se desplaza sola) y toma el teclado al hacer clic en
+  un slide.
+- **⌘⇧O** queda para T13 (menú "Salida"): dentro del menú de la barra no es fiable.
+- **Teclado global (T13):** las flechas y Espacio solo llegan a la cuadrícula cuando tiene el
+  foco. T13 debe resolverlo con `KeyboardMonitor` (sin actuar mientras se escribe en un campo de
+  texto o hay una hoja abierta).
+
 ## Validation
 
 En Linux: `make test-core` en verde.

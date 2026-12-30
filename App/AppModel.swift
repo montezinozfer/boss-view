@@ -307,7 +307,6 @@ final class AppModel {
     /// Runs a live command and applies the new state to the output in the same
     /// main-thread turn, timing both together.
     private func perform(_ command: (inout Workspace) -> Void) {
-        // Before the library is read only the background can change.
         var updated = workspace
         let elapsed = Signposts.measure("trigger") {
             command(&updated)
