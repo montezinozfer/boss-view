@@ -45,15 +45,25 @@ public struct LiveController: Sendable, Equatable {
     public mutating func trigger(_ index: Int, of presentation: Presentation) -> Bool {
         let resolved = presentation.resolvedSlides
         guard resolved.indices.contains(index) else { return false }
-        if state.slide == resolved[index] {
-            // Keeps the position, so `next()` continues from here.
-            if presentationID != presentation.id || slides != resolved {
-                load(presentation)
-            }
-            currentIndex = index
-            state.slide = nil
-            return true
+        guard state.slide == resolved[index] else {
+            return go(index, of: presentation)
         }
+        // Keeps the position, so `next()` continues from here.
+        if presentationID != presentation.id || slides != resolved {
+            load(presentation)
+        }
+        currentIndex = index
+        state.slide = nil
+        return true
+    }
+
+    /// Sends slide `index` of `presentation` to the output, loading the
+    /// presentation first if another one, or an older version of it, was loaded.
+    /// - Returns: `false` if `index` is out of range; nothing changes.
+    @discardableResult
+    public mutating func go(_ index: Int, of presentation: Presentation) -> Bool {
+        let resolved = presentation.resolvedSlides
+        guard resolved.indices.contains(index) else { return false }
         if presentationID != presentation.id || slides != resolved {
             load(presentation)
         }
