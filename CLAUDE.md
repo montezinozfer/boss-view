@@ -6,9 +6,9 @@ Open source, nativo de macOS, ultraligero y rápido. Alternativa libre a ProPres
 
 ## Estado
 
-Fase actual: **M3**, pendiente de escribir su spec (ver `docs/ROADMAP.md`). M0, M1 y M2 completos;
+Fase actual: **M3 Operación en vivo** (ver `docs/ROADMAP.md`). M0, M1 y M2 completos;
 el spike decidió seguir con Core Animation + AVFoundation (`docs/spike-results.md`).
-Spec activo: ninguno. El último cerrado es `.ai/specs/02-modelo-y-archivos.md`.
+Spec activo: `.ai/specs/03-operacion-en-vivo.md` (pendiente de aprobación; no empezar tareas antes).
 
 ## Stack (decidido, no cambiar sin aprobación)
 
