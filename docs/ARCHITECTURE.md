@@ -64,18 +64,25 @@ Dependencias en una sola dirección: `App → Render → Core`.
 Solo Foundation. Aquí vive toda la lógica que se pueda probar sin pantalla.
 
 - **Modelos** (`struct`, `Codable`, `Sendable`):
-  - `Presentation`: título, metadatos, lista de `Slide`, `Theme` opcional.
-  - `Slide`: elementos de texto, etiqueta de grupo (Verso, Coro...), notas, fondo opcional.
-  - `TextElement`: texto, `TextStyle`, marco en coordenadas normalizadas (0–1).
+  - `Presentation`: título, autor, copyright, `Theme`, lista de `Slide`, fecha de modificación.
+    `resolvedSlides` devuelve los slides con el estilo ya aplicado; es lo que sale al aire.
+  - `Slide`: un texto, etiqueta de grupo (Verso, Coro...), notas y `TextStyle` opcional.
+    Sin estilo propio usa el del tema. Varios cuadros de texto por slide llegan en M4.
   - `TextStyle`: fuente, tamaño relativo a la altura de salida, color, contorno, sombra, alineación.
-  - `MediaItem`: referencia a archivo, tipo, comportamiento (loop, una vez), ajuste (fill, fit).
-  - `Playlist`: lista ordenada de referencias a presentaciones, medios y cabeceras.
-  - `Theme`: estilos por defecto reutilizables.
+  - `Theme`: nombre y `TextStyle`. Cambiar el tema cambia todos los slides sin estilo propio.
+  - `Playlist`: lista ordenada de `PlaylistItem`: cabecera, presentación (por identificador) o medio.
+  - `MediaReference`: URL de un archivo. Tipo, loop y ajuste llegan con la biblioteca de medios (M5).
 - **`LiveController`**: máquina de estados de lo que está al aire. Entrada: comandos
   (`go(slide)`, `next`, `previous`, `setBackground`, `clear(layer)`, `clearAll`).
   Salida: `OutputState` inmutable. Sin efectos secundarios, por eso se prueba entera en Linux.
 - **`OutputState`**: qué hay en cada capa en este instante. Es el único contrato entre Core y Render.
-- **Formato de archivo** y **importadores** (texto plano; más adelante OpenLyrics, Biblia).
+- **`DocumentCodec`**: lee y escribe los archivos de la biblioteca (ver "Datos en disco").
+- **`LibraryLayout`**: carpetas de la biblioteca y nombres de archivo seguros a partir del título.
+- **`LibraryStore`** (actor): carga, guarda, renombra y borra documentos. Todo el acceso a disco
+  ocurre aquí, fuera del hilo principal.
+- **`Autosaver`** (actor): guarda un segundo después del último cambio; una ráfaga de cambios es
+  una sola escritura. Un fallo se reintenta y se avisa en la ventana de control.
+- **Importadores**: `LyricsParser` (texto plano); más adelante OpenLyrics y Biblia.
 
 ### BossViewRender
 
@@ -136,15 +143,21 @@ BossView/
 ├── Presentations/   *.bvpres   (JSON, una presentación por archivo)
 ├── Playlists/       *.bvlist   (JSON)
 ├── Themes/          *.bvtheme  (JSON)
-├── Media/           copias opcionales de videos e imágenes
-└── Bibles/          una base por traducción
+├── .trash/          documentos borrados (se mueven aquí, no se eliminan)
+├── Media/           copias opcionales de videos e imágenes (M5)
+└── Bibles/          una base por traducción (M6)
 ```
 
-- JSON legible con `schemaVersion`. Se puede versionar con git y sincronizar con iCloud o Dropbox.
+- JSON legible, indentado y con claves ordenadas: `{ "content": {…}, "kind": "presentation",
+  "schemaVersion": 1 }`. Fechas en ISO 8601. Se puede versionar con git y sincronizar con iCloud o Dropbox.
+- El archivo se llama como el título. Cambiar el título lo renombra; dos títulos iguales dan
+  "Título" y "Título 2".
+- Un archivo dañado, de otro tipo o de una versión más nueva se reporta y **nunca se sobrescribe**.
+- Los campos desconocidos se ignoran al leer, para que una versión futura pueda añadir campos.
 - Los medios se guardan por referencia (ruta relativa a la biblioteca si están dentro; bookmark si están fuera).
 - Sin base de datos en la v1. El índice de búsqueda se construye en memoria al arrancar.
   La Biblia sí usará SQLite del sistema (no es una dependencia de terceros).
-- Autosave con escritura atómica.
+- Autosave con escritura atómica: se escribe en un archivo temporal y se mueve a su sitio.
 
 ## Decisiones tomadas
 
